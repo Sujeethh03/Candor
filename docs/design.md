@@ -1,6 +1,6 @@
 # Candor — Product Design Document
 
-**Version:** 0.2  
+**Version:** 0.3  
 **Status:** Pre-implementation  
 **Last updated:** 2026-05-14
 
@@ -402,29 +402,35 @@ Critic inspects all claims
 └──────────────────────────────────────────────────────────────┘
 ```
 
-### 5.2 Agent tier assignment
+### 5.2 Agent model assignment
 
-| Agent | Model tier | Rationale |
+All hosted inference uses the OpenAI API. Three model tiers:
+
+- **Local** — Ollama (Llama 3.1 8B). Used on the `local-only` preset and for cheap/fast structured tasks in `hybrid`.
+- **Mid** — `gpt-4o-mini`. Fast, cheap, sufficient for bounded generation and synthesis tasks.
+- **Frontier** — `gpt-4o`. Best quality for the two highest-stakes agents: tailor and critic.
+
+| Agent | Model | Rationale |
 |---|---|---|
-| Parser | Local (Ollama) | Structured extraction; cheap; no PII leaves machine |
-| ATS Scanner | Local (Ollama) | Rule-based + keyword matching; no frontier needed |
-| Gap Analyst | Mid | Quality matters; everything downstream depends on it |
-| Web Researcher | Mid | Synthesis over snippets; bounded scope |
-| Tailor | Frontier | Highest-leverage agent for output quality |
-| Interview Coach | Mid | Generation but well-bounded task |
-| Cover Letter | Mid | Template-guided; quality sufficient at mid tier |
-| Outreach Drafter | Mid | Short output; mid tier sufficient |
-| Skills Gap Advisor | Mid | Retrieval + recommendation |
-| Critic | Frontier | False negatives defeat the product's core value |
-| Job Search | Local | API call + formatting; no LLM needed |
-| Fit Pre-screener | Local | Lightweight; runs 10–50x per search |
+| Parser | Llama 3.1 8B (Ollama) | Structured extraction; cheap; no PII leaves machine |
+| ATS Scanner | Llama 3.1 8B (Ollama) | Rule-based + keyword matching; no frontier needed |
+| Gap Analyst | gpt-4o-mini | Quality matters; everything downstream depends on it |
+| Web Researcher | gpt-4o-mini | Synthesis over snippets; bounded scope |
+| Tailor | gpt-4o | Highest-leverage agent; quality directly visible to user |
+| Interview Coach | gpt-4o-mini | Generation but well-bounded task |
+| Cover Letter | gpt-4o-mini | Template-guided; gpt-4o-mini sufficient |
+| Outreach Drafter | gpt-4o-mini | Short output; gpt-4o-mini sufficient |
+| Skills Gap Advisor | gpt-4o-mini | Retrieval + recommendation |
+| Critic | gpt-4o | False negatives defeat the product's core value |
+| Job Search | None (API calls only) | No LLM needed; pure job board API calls |
+| Fit Pre-screener | Llama 3.1 8B (Ollama) | Runs 10–50x per search; must be fast and free |
 
 ### 5.3 Model presets
 
-| Preset | Agents using local | Agents using hosted |
+| Preset | Local agents | OpenAI agents |
 |---|---|---|
-| `local-only` | All | None (privacy default) |
-| `hybrid` | Parser, ATS, Job Search, Fit Pre-screener | Gap Analyst, Tailor, Critic, others |
+| `local-only` | All | None (privacy default — no data leaves the machine) |
+| `hybrid` (default) | Parser, ATS, Job Search, Fit Pre-screener | Gap Analyst, Tailor, Critic, and all other mid/frontier agents |
 
 Both presets are benchmarked in the eval harness with identical metrics.
 
@@ -460,7 +466,7 @@ Both presets are benchmarked in the eval harness with identical metrics.
 - **Input:** `ParsedResume`, `ParsedJD`, `GapReport`, `CompanyContext`, optional `CriticFlags`
 - **Output:** `TailorSuggestions` (list of edits, each with: span_id, original, proposed, rationale, evidence_span_ids, status: supported/unsupported)
 - **Behavior:** marks suggestions `unsupported` internally rather than producing ungrounded claims; critic will catch anyway
-- **Model:** frontier
+- **Model:** gpt-4o
 
 ### 6.6 Interview Coach
 - **Input:** `ParsedJD`, `GapReport`, `CompanyContext`, `ParsedResume`
@@ -490,7 +496,7 @@ Both presets are benchmarked in the eval harness with identical metrics.
 - **Input:** `TailorSuggestions`, `CoverLetterDrafts`, `OutreachDrafts`, `ParsedResume` (as vector store)
 - **Output:** `CriticReport` (per-claim verdict: verified/inferred/unsupported, evidence span, confidence)
 - **Behavior:** retrieves top-k resume spans per claim via vector store; triggers revision loop on any unsupported claim; after 2 retries surfaces warnings to user
-- **Model:** frontier
+- **Model:** gpt-4o
 
 ### 6.11 Job Search Agent
 - **Input:** parsed resume skills summary, optional filters (location, seniority, remote)
@@ -512,8 +518,8 @@ Both presets are benchmarked in the eval harness with identical metrics.
 |---|---|---|
 | Orchestration | LangGraph | Native support for conditional edges (critic loop) and parallel branches (gap analyst + researcher). Explicit typed state. |
 | Data contracts | Pydantic v2 | Runtime validation at every agent boundary. Free JSON schema generation doubles as LLM structured-output target. |
-| Local model serving | Ollama | Privacy default; PII never leaves machine on `local-only` preset. Llama 3.1 8B for cheap/fast agents. |
-| Hosted model API | Provider-agnostic (Claude / OpenAI) | Wrapped behind thin interface; swappable via config. No vendor lock-in. |
+| Local model serving | Ollama (Llama 3.1 8B) | Privacy default; PII never leaves machine on `local-only` preset. Used for parser, ATS scanner, and fit pre-screener. |
+| Hosted model API | OpenAI API (`gpt-4o`, `gpt-4o-mini`) | `gpt-4o` for tailor and critic (highest-stakes agents); `gpt-4o-mini` for all mid-tier agents. Wrapped behind a thin interface so the model is swappable per agent via config. |
 | Web search | Tavily (primary) / Serper (fallback) | Tavily returns clean LLM-ready snippets. Serper is cheaper for high-volume use. Adapter pattern. |
 | Vector store | Chroma (dev) / FAISS (prod) | In-session, in-memory resume indexing for critic lookups. No cross-session corpus in v1; no hosted DB needed. |
 | API layer | FastAPI | Async-first; Pydantic integration; native SSE for streaming partial results to UI; free OpenAPI docs. |
