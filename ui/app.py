@@ -20,8 +20,6 @@ with tab_input:
         st.subheader("Job Description")
         jd_text = st.text_area("Paste job description", height=200)
 
-    preset = st.selectbox("Model preset", ["hybrid", "local-only"])
-
     if st.button("Analyze →", type="primary"):
         if not (resume_file or resume_paste.strip()) or not jd_text.strip():
             st.error("Please provide both a resume and a job description.")
@@ -32,7 +30,7 @@ with tab_input:
                 else:
                     files = {"resume": ("resume.txt", resume_paste.encode(), "text/plain")}
 
-                resp = requests.post(f"{API_BASE}/analyze", files=files, data={"jd_text": jd_text, "preset": preset})
+                resp = requests.post(f"{API_BASE}/analyze", files=files, data={"jd_text": jd_text})
                 run_id = resp.json()["run_id"]
                 st.session_state["run_id"] = run_id
 

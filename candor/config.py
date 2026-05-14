@@ -1,12 +1,10 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field
 
-LOCAL_MODEL = "llama3.1:8b"
-
-HYBRID_MODELS: dict[str, str] = {
-    "parser": LOCAL_MODEL,
-    "ats_scanner": LOCAL_MODEL,
-    "fit_prescreener": LOCAL_MODEL,
+MODELS: dict[str, str] = {
+    "parser": "gpt-4o-mini",
+    "ats_scanner": "gpt-4o-mini",
+    "fit_prescreener": "gpt-4o-mini",
     "gap_analyst": "gpt-4o-mini",
     "web_researcher": "gpt-4o-mini",
     "interview_coach": "gpt-4o-mini",
@@ -17,16 +15,9 @@ HYBRID_MODELS: dict[str, str] = {
     "critic": "gpt-4o",
 }
 
-LOCAL_ONLY_MODELS: dict[str, str] = {k: LOCAL_MODEL for k in HYBRID_MODELS}
 
-PRESET_MODELS = {
-    "hybrid": HYBRID_MODELS,
-    "local-only": LOCAL_ONLY_MODELS,
-}
-
-
-def get_model(agent: str, preset: str = "hybrid") -> str:
-    return PRESET_MODELS.get(preset, HYBRID_MODELS).get(agent, "gpt-4o-mini")
+def get_model(agent: str, preset: str = "default") -> str:
+    return MODELS.get(agent, "gpt-4o-mini")
 
 
 class Settings(BaseSettings):
@@ -36,8 +27,6 @@ class Settings(BaseSettings):
     tavily_api_key: str = Field(default="")
     adzuna_app_id: str = Field(default="")
     adzuna_api_key: str = Field(default="")
-    ollama_host: str = Field(default="http://localhost:11434")
-    default_preset: str = Field(default="hybrid")
     web_cache_ttl_hours: int = Field(default=24)
     max_critic_retries: int = Field(default=2)
     db_url: str = Field(default="sqlite:///candor.db")
